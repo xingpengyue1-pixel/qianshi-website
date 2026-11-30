@@ -88,6 +88,36 @@ describe("文案红线检出", () => {
       "请拨打 186 1120 6321",
     ].join("。");
     assert.deepEqual(findRedLines(sample), []);
+    assert.deepEqual(ids("不写1210+、同步在播和零客诉"), []);
+    assert.deepEqual(ids("不写日销3张即可保本"), []);
+    assert.deepEqual(ids("不写1210+账号同步在播"), []);
+    assert.deepEqual(ids("不能称为持牌经营"), []);
+    assert.deepEqual(ids("避免写成零客诉"), []);
+    assert.deepEqual(ids("<p>本页不写<strong>即可保本</strong></p>"), []);
+  });
+
+  it("上一段的否定不能豁免下一段的肯定主张", () => {
+    const found = new Set(ids("<p>不构成投资承诺</p><p>1210+ 账号同步在播</p>"));
+    assert.ok(found.has("account-1210"));
+    assert.ok(found.has("sync-live"));
+    assert.ok(ids("<p>不写</p><p>即可保本</p>").includes("break-even"));
+  });
+
+  it("逗号前的无关否定不能豁免后半句", () => {
+    assert.ok(ids("没有额外费用，日销3张即可保本。").includes("break-even"));
+  });
+
+  it("同一句里先否定别的事，后面的肯定主张仍要检出", () => {
+    assert.ok(ids("不构成投资承诺但持牌经营。").includes("licensed-claim"));
+    assert.ok(ids("没有额外费用日销3张即可保本。").includes("break-even"));
+    assert.ok(ids("不可避免的零客诉").includes("zero-complaint"));
+  });
+
+  it("相邻块里的否定不能豁免下一块", () => {
+    const found = new Set(ids("<div>不写即可保本</div><div>中国移动合作已落地</div>"));
+    assert.ok(found.has("named-carrier"));
+    assert.equal(found.has("break-even"), false);
+    assert.ok(ids("<p>不构成承诺<br>六年零客诉</p>").includes("zero-complaint"));
   });
 
   it("能检出重新放回的第三方收集表单", () => {
@@ -119,6 +149,8 @@ describe("公开扫描范围", () => {
     const files = listPublicCopyFiles(ROOT);
     assert.equal(files.some((name) => name.startsWith("docs/")), false);
     assert.equal(files.includes("README.md"), false);
+    // 分享封面是 1200×630 的光栅 PNG，块只有 IHDR、IDAT、IEND，没有 tEXt/iTXt/zTXt。
+    // 像素里的字不能用现成工具读出来。这组测试不上 OCR，封面文字仍是盲区。
     assert.equal(files.includes("images/og-cover.png"), false);
     const review = read("docs/copy-review-2026-11-21.md");
     const found = new Set(ids(review));
