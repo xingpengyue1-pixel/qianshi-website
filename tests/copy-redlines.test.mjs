@@ -89,6 +89,8 @@ describe("文案红线检出", () => {
     ].join("。");
     assert.deepEqual(findRedLines(sample), []);
     assert.deepEqual(ids("不写1210+、同步在播和零客诉"), []);
+    assert.deepEqual(ids("不写日销3张即可保本"), []);
+    assert.deepEqual(ids("不写1210+账号同步在播"), []);
     assert.deepEqual(ids("不能称为持牌经营"), []);
     assert.deepEqual(ids("避免写成零客诉"), []);
     assert.deepEqual(ids("<p>本页不写<strong>即可保本</strong></p>"), []);

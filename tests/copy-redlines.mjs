@@ -3,8 +3,9 @@ import path from "node:path";
 import { listHtmlFiles } from "./references.mjs";
 
 // 公开页红线。只匹配已从审阅稿撤下的主张和收集入口。
-// 否定只豁免它真正否定的那一处主张：同一句、同一块，中间只能是助词、
-// 称呼类动词，或并列的红线短语。上一段的「不构成承诺」不能豁免下一段。
+// 否定只豁免它真正否定的那一处主张：同一句、同一块。中间可以是助词、
+// 称呼类动词，或带着量词、名词的红线短语，例如「不写日销3张即可保本」。
+// 上一段的「不构成承诺」不能豁免下一段。
 // docs/、tests/、README 不在公开扫描范围内。
 
 export const RED_LINES = [
@@ -42,9 +43,11 @@ const CLAUSE_PUNCT = new Set(["。", "！", "？", "!", "?", "；", "，", ",", 
 
 const CONJUNCTIONS = ["但是", "然而", "不过", "可是", "而且", "并且", "同时", "但", "却", "且", "也"];
 
-// 否定和主张之间只允许这些成分。多出来的实词说明否定的是别的事。
-const GAP_OK =
-  /^(?:[\s的地得了着过把将要被再仍正、与和或]|正在|已经|写成|说成|称为|当成|当作|看作|算成|算作|叫做|说明|任何|所有|所谓|承诺|说)*$/;
+// 否定和主张之间可以有这些成分。多出来的、又不是红线短语的实词，说明否定的是别的事。
+const GAP_UNIT =
+  /(?:[\s的地得了着过把将要被再仍正、与和或]|正在|已经|写成|说成|称为|当成|当作|看作|算成|算作|叫做|说明|任何|所有|所谓|承诺|说)/;
+const GAP_OK = new RegExp(`^(?:${GAP_UNIT.source})*$`);
+const GAP_PREFIX = new RegExp(`^(?:${GAP_UNIT.source})*`);
 
 export function listPublicCopyFiles(root) {
   const html = listHtmlFiles(root);
@@ -101,10 +104,35 @@ function negationGoverns(clause) {
   const gap = clause.slice(last.index + last[0].length);
   if (GAP_OK.test(gap)) return true;
   const pieces = gap.split(/[、与和或]/).map((part) => part.trim()).filter(Boolean);
-  if (pieces.length === 0) return false;
-  return pieces.every((piece) =>
-    RED_LINES.some((rule) => new RegExp(`^(?:${rule.re.source})$`).test(piece)),
-  );
+  return pieces.length > 0 && pieces.every(pieceIsNegatedClaim);
+}
+
+function redLineAtStart(text) {
+  let best = "";
+  for (const rule of RED_LINES) {
+    const matched = new RegExp(`^(?:${rule.re.source})`).exec(text);
+    if (matched && matched[0].length > best.length) best = matched[0];
+  }
+  return best;
+}
+
+// 「日销3张」「1210+账号」是同一句被否定的主张，不必整段等于裸正则。
+function pieceIsNegatedClaim(piece) {
+  let rest = piece.trim();
+  let sawClaim = false;
+  while (rest) {
+    const stripped = rest.replace(GAP_PREFIX, "");
+    if (stripped.length !== rest.length) {
+      rest = stripped;
+      if (!rest) return true;
+      continue;
+    }
+    const claim = redLineAtStart(rest);
+    if (!claim) return sawClaim && /^[\u4e00-\u9fffA-Za-z0-9+＋]*$/.test(rest);
+    sawClaim = true;
+    rest = rest.slice(claim.length);
+  }
+  return sawClaim;
 }
 
 export function findRedLines(text) {
