@@ -3,7 +3,8 @@ import path from "node:path";
 import { listHtmlFiles } from "./references.mjs";
 
 // 公开页红线。只匹配已从审阅稿撤下的主张和收集入口。
-// 同一句里的否定（不写、不构成、不等于）不算回归。
+// 否定只豁免它真正否定的那一处主张：同一句、同一块，中间只能是助词、
+// 称呼类动词，或并列的红线短语。上一段的「不构成承诺」不能豁免下一段。
 // docs/、tests/、README 不在公开扫描范围内。
 
 export const RED_LINES = [
@@ -27,7 +28,23 @@ export const RED_LINES = [
   { id: "ordos-undertake", re: /公司承接/g },
 ];
 
-const NEGATION = /不构成|不把|不写|不报|不设|不要|不是|不能|不会|没有|并未|并非|勿|避免|不等于/;
+const NEGATION_RE =
+  /不构成|不把|不写|不报|不设|不要|不是|不能|不会|没有|并未|并非|勿|避免|不等于/g;
+
+const BLOCK_TAGS = new Set([
+  "address", "article", "aside", "blockquote", "br", "dd", "div", "dt",
+  "figcaption", "figure", "footer", "h1", "h2", "h3", "h4", "h5", "h6",
+  "header", "li", "main", "nav", "ol", "p", "section", "table", "tbody",
+  "td", "text", "th", "thead", "tr", "ul",
+]);
+
+const CLAUSE_PUNCT = new Set(["。", "！", "？", "!", "?", "；", "，", ",", "\n"]);
+
+const CONJUNCTIONS = ["但是", "然而", "不过", "可是", "而且", "并且", "同时", "但", "却", "且", "也"];
+
+// 否定和主张之间只允许这些成分。多出来的实词说明否定的是别的事。
+const GAP_OK =
+  /^(?:[\s的地得了着过把将要被再仍正、与和或]|正在|已经|写成|说成|称为|当成|当作|看作|算成|算作|叫做|说明|任何|所有|所谓|承诺|说)*$/;
 
 export function listPublicCopyFiles(root) {
   const html = listHtmlFiles(root);
@@ -38,10 +55,56 @@ export function listPublicCopyFiles(root) {
   return [...html, ...svg].sort();
 }
 
+function conjunctionCut(out, charBefore) {
+  for (const conj of CONJUNCTIONS) {
+    if (!out.startsWith(conj)) continue;
+    if ((conj === "但" || conj === "但是") && charBefore === "不") return 0;
+    return conj.length;
+  }
+  return 0;
+}
+
 function clauseBefore(text, index) {
-  const raw = text.slice(Math.max(0, index - 80), index).replace(/<[^>]*>/g, "");
-  const parts = raw.split(/[。！？\n]/);
-  return parts[parts.length - 1];
+  let out = "";
+  let i = index;
+  while (i > 0 && out.length < 80) {
+    const ch = text[i - 1];
+    if (ch === ">") {
+      const start = text.lastIndexOf("<", i - 1);
+      if (start < 0) return out;
+      const raw = text.slice(start, i);
+      const named = /^<\s*\/?\s*([a-zA-Z0-9]+)/.exec(raw);
+      if (named && BLOCK_TAGS.has(named[1].toLowerCase())) return out;
+      i = start;
+      continue;
+    }
+    if (CLAUSE_PUNCT.has(ch)) return out;
+    out = ch + out;
+    i -= 1;
+    const cut = conjunctionCut(out, i > 0 ? text[i - 1] : "");
+    if (cut > 0) return out.slice(cut);
+  }
+  return out;
+}
+
+function negationGoverns(clause) {
+  if (!clause) return false;
+  NEGATION_RE.lastIndex = 0;
+  let last = null;
+  for (const match of clause.matchAll(NEGATION_RE)) {
+    if (match[0] === "避免" && clause.slice(Math.max(0, match.index - 2), match.index) === "不可") {
+      continue;
+    }
+    last = match;
+  }
+  if (!last) return false;
+  const gap = clause.slice(last.index + last[0].length);
+  if (GAP_OK.test(gap)) return true;
+  const pieces = gap.split(/[、与和或]/).map((part) => part.trim()).filter(Boolean);
+  if (pieces.length === 0) return false;
+  return pieces.every((piece) =>
+    RED_LINES.some((rule) => new RegExp(`^(?:${rule.re.source})$`).test(piece)),
+  );
 }
 
 export function findRedLines(text) {
@@ -49,7 +112,7 @@ export function findRedLines(text) {
   for (const rule of RED_LINES) {
     rule.re.lastIndex = 0;
     for (const match of text.matchAll(rule.re)) {
-      if (NEGATION.test(clauseBefore(text, match.index))) continue;
+      if (negationGoverns(clauseBefore(text, match.index))) continue;
       hits.push({ id: rule.id, index: match.index, text: match[0] });
     }
   }
