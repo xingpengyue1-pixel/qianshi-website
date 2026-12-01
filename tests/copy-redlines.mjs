@@ -1,5 +1,7 @@
-import { readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
+import { parse } from "node-html-parser";
+import { embeddedPlainText, extractPngText } from "./png-text.mjs";
 import { listHtmlFiles } from "./references.mjs";
 
 // 公开页红线。只匹配已从审阅稿撤下的主张和收集入口。
@@ -7,6 +9,7 @@ import { listHtmlFiles } from "./references.mjs";
 // 称呼类动词，或带着量词、名词的红线短语，例如「不写日销3张即可保本」。
 // 上一段的「不构成承诺」不能豁免下一段。
 // docs/、tests/、README 不在公开扫描范围内。
+// 分享封面 PNG 不按源文件字节扫描。readShareCoverCopy 只读取 tEXt、zTXt、iTXt。
 
 export const RED_LINES = [
   { id: "sync-live", re: /同步在播/g },
@@ -56,6 +59,99 @@ export function listPublicCopyFiles(root) {
     .filter((name) => name.endsWith(".svg"))
     .map((name) => `images/${name}`);
   return [...html, ...svg].sort();
+}
+
+const SHARE_SOURCES = [
+  ["og:image", 'meta[property="og:image"]'],
+  ["og:image:url", 'meta[property="og:image:url"]'],
+  ["og:image:secure_url", 'meta[property="og:image:secure_url"]'],
+  ["twitter:image", 'meta[name="twitter:image"]'],
+  ["twitter:image:src", 'meta[name="twitter:image:src"]'],
+];
+
+function sharePngPath(root, pageUrl, content) {
+  let url;
+  try {
+    url = new URL(content, pageUrl);
+  } catch {
+    return { reason: "分享图地址无法解析" };
+  }
+  if (url.origin !== pageUrl.origin) return { reason: "分享图不在本站，测试不下载" };
+  let pathname;
+  try {
+    pathname = decodeURIComponent(url.pathname);
+  } catch {
+    return { reason: "分享图路径无法解码" };
+  }
+  const rel = path.posix.normalize(pathname.replace(/^\/+/, ""));
+  if (!rel || rel === "." || rel.startsWith("../") || rel.split("/").includes("..")) {
+    return { reason: "分享图路径越出站点" };
+  }
+  if (!rel.toLowerCase().endsWith(".png")) return { reason: "分享图不是 PNG" };
+  const abs = path.resolve(root, ...rel.split("/"));
+  const rootAbs = path.resolve(root);
+  if (abs !== rootAbs && !abs.startsWith(`${rootAbs}${path.sep}`)) {
+    return { reason: "分享图路径越出站点" };
+  }
+  if (!existsSync(abs)) return { reason: "分享图文件不存在" };
+  return { file: rel };
+}
+
+export function listShareCovers(root) {
+  const refs = [];
+  const unreadable = [];
+  for (const page of listHtmlFiles(root)) {
+    const document = parse(readFileSync(path.join(root, page), "utf8"));
+    const basis = document.querySelector("link[rel=canonical]")?.getAttribute("href")?.trim()
+      || document.querySelector('meta[property="og:url"]')?.getAttribute("content")?.trim();
+    if (!basis) {
+      unreadable.push({ page, source: "", content: "", reason: "页面没有 canonical 或 og:url，无法确认分享图是否在本站" });
+      continue;
+    }
+    let pageUrl;
+    try {
+      pageUrl = new URL(basis);
+    } catch {
+      unreadable.push({ page, source: "", content: basis, reason: "canonical 无法解析" });
+      continue;
+    }
+    let found = false;
+    for (const [source, selector] of SHARE_SOURCES) {
+      for (const meta of document.querySelectorAll(selector)) {
+        found = true;
+        const content = meta.getAttribute("content")?.trim() ?? "";
+        if (!content) {
+          unreadable.push({ page, source, content, reason: "分享图地址为空" });
+          continue;
+        }
+        const resolved = sharePngPath(root, pageUrl, content);
+        if (resolved.file) refs.push({ page, source, content, file: resolved.file });
+        else unreadable.push({ page, source, content, reason: resolved.reason });
+      }
+    }
+    if (!found) {
+      unreadable.push({ page, source: "", content: "", reason: "页面没有 og:image 或 twitter:image" });
+    }
+  }
+  const files = [...new Set(refs.map((ref) => ref.file))].sort();
+  return { files, refs, unreadable };
+}
+
+export function readShareCoverCopy(root) {
+  const listed = listShareCovers(root);
+  const covers = listed.files.map((file) => {
+    const parsed = extractPngText(readFileSync(path.join(root, file)));
+    const text = embeddedPlainText(parsed);
+    return {
+      file,
+      chunkTypes: parsed.chunkTypes,
+      texts: parsed.texts,
+      unrecognizedChunks: parsed.unrecognizedChunks,
+      text,
+      hits: findRedLines(text),
+    };
+  });
+  return { files: listed.files, refs: listed.refs, unreadable: listed.unreadable, covers };
 }
 
 function conjunctionCut(out, charBefore) {

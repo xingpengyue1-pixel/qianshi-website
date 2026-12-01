@@ -3,7 +3,10 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { after, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { findRedLines, listPublicCopyFiles } from "./copy-redlines.mjs";
+import { crc32, deflateSync } from "node:zlib";
+import { findRedLines, listPublicCopyFiles, readShareCoverCopy } from "./copy-redlines.mjs";
+import { embeddedPlainText, extractPngText } from "./png-text.mjs";
+import { listHtmlFiles } from "./references.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -149,8 +152,7 @@ describe("公开扫描范围", () => {
     const files = listPublicCopyFiles(ROOT);
     assert.equal(files.some((name) => name.startsWith("docs/")), false);
     assert.equal(files.includes("README.md"), false);
-    // 分享封面是 1200×630 的光栅 PNG，块只有 IHDR、IDAT、IEND，没有 tEXt/iTXt/zTXt。
-    // 像素里的字不能用现成工具读出来。这组测试不上 OCR，封面文字仍是盲区。
+    // 封面 PNG 不按 UTF-8 源文件扫描。文本块由 readShareCoverCopy 提取后再送进红线。
     assert.equal(files.includes("images/og-cover.png"), false);
     const review = read("docs/copy-review-2026-11-21.md");
     const found = new Set(ids(review));
@@ -169,6 +171,163 @@ describe("公开扫描范围", () => {
     for (const name of files) {
       const hits = findRedLines(read(name));
       if (hits.length) failures.push(`${name}: ${hits.map((hit) => hit.id).join(", ")}`);
+    }
+    assert.deepEqual(failures, []);
+  });
+});
+
+const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+function pngChunk(type, data) {
+  const typeBuf = Buffer.from(type, "ascii");
+  const body = Buffer.from(data);
+  const length = Buffer.alloc(4);
+  length.writeUInt32BE(body.length);
+  const checksum = Buffer.alloc(4);
+  checksum.writeUInt32BE(crc32(Buffer.concat([typeBuf, body])) >>> 0);
+  return Buffer.concat([length, typeBuf, body, checksum]);
+}
+
+function minimalPng(extraChunks) {
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(1, 0);
+  ihdr.writeUInt32BE(1, 4);
+  ihdr[8] = 8;
+  const pixels = deflateSync(Buffer.from([0, 0]));
+  return Buffer.concat([
+    PNG_SIGNATURE,
+    pngChunk("IHDR", ihdr),
+    ...extraChunks,
+    pngChunk("IDAT", pixels),
+    pngChunk("IEND", Buffer.alloc(0)),
+  ]);
+}
+
+function textChunk(keyword, text) {
+  return pngChunk("tEXt", Buffer.concat([
+    Buffer.from(keyword, "latin1"),
+    Buffer.from([0]),
+    Buffer.from(text, "latin1"),
+  ]));
+}
+
+function zTextChunk(keyword, text) {
+  return pngChunk("zTXt", Buffer.concat([
+    Buffer.from(keyword, "latin1"),
+    Buffer.from([0, 0]),
+    deflateSync(Buffer.from(text, "latin1")),
+  ]));
+}
+
+function iTextChunk(keyword, text, { compress = false, lang = "zh-CN", translated = "" } = {}) {
+  const raw = Buffer.from(text, "utf8");
+  return pngChunk("iTXt", Buffer.concat([
+    Buffer.from(keyword, "latin1"),
+    Buffer.from([0, compress ? 1 : 0, 0]),
+    Buffer.from(lang, "ascii"),
+    Buffer.from([0]),
+    Buffer.from(translated, "utf8"),
+    Buffer.from([0]),
+    compress ? deflateSync(raw) : raw,
+  ]));
+}
+
+describe("分享封面文本块", () => {
+  it("tEXt 和 zTXt 里的主张会进红线", () => {
+    const plain = extractPngText(minimalPng([textChunk("Comment", "1210+")]));
+    assert.ok(ids(embeddedPlainText(plain)).includes("account-1210"));
+    const compressed = extractPngText(minimalPng([
+      zTextChunk("Source", "https://b6p2zqjy.jsjform.com/f/yt8gjZ"),
+    ]));
+    assert.equal(compressed.texts[0].text, "https://b6p2zqjy.jsjform.com/f/yt8gjZ");
+    assert.ok(ids(embeddedPlainText(compressed)).includes("jinshuju"));
+  });
+
+  it("iTXt 的 UTF-8 正文和翻译关键字会进红线，压缩后也能读", () => {
+    const parsed = extractPngText(minimalPng([
+      iTextChunk("Description", "1210+ 账号同步在播", { compress: true, translated: "零客诉" }),
+    ]));
+    assert.equal(parsed.texts[0].text, "1210+ 账号同步在播");
+    assert.equal(parsed.texts[0].translated, "零客诉");
+    assert.equal(parsed.texts[0].lang, "zh-CN");
+    const found = new Set(ids(embeddedPlainText(parsed)));
+    assert.ok(found.has("account-1210"));
+    assert.ok(found.has("sync-live"));
+    assert.ok(found.has("zero-complaint"));
+    const raw = extractPngText(minimalPng([iTextChunk("Description", "持牌经营")]));
+    assert.ok(ids(embeddedPlainText(raw)).includes("licensed-claim"));
+  });
+
+  it("文本块里的否定仍然豁免，下一块的肯定主张不跟着豁免", () => {
+    const parsed = extractPngText(minimalPng([
+      iTextChunk("Description", "不写即可保本"),
+      iTextChunk("Description", "持牌经营"),
+    ]));
+    assert.deepEqual(ids(embeddedPlainText({ texts: [parsed.texts[0]] })), []);
+    const found = new Set(ids(embeddedPlainText(parsed)));
+    assert.equal(found.has("break-even"), false);
+    assert.ok(found.has("licensed-claim"));
+  });
+
+  it("像素块和别的块不会被当成已经提取出的文字", () => {
+    const phys = Buffer.alloc(9);
+    phys.writeUInt32BE(2835, 0);
+    phys.writeUInt32BE(2835, 4);
+    phys[8] = 1;
+    const parsed = extractPngText(minimalPng([
+      pngChunk("pHYs", phys),
+      pngChunk("IDAT", deflateSync(Buffer.from("持牌经营"))),
+      pngChunk("eXIf", Buffer.from("ImageDescription\0持牌经营", "utf8")),
+    ]));
+    assert.deepEqual(parsed.texts, []);
+    assert.deepEqual(parsed.unrecognizedChunks, ["eXIf"]);
+    assert.deepEqual(findRedLines(embeddedPlainText(parsed)), []);
+    assert.ok(parsed.chunkTypes.includes("pHYs"));
+    assert.ok(parsed.chunkTypes.includes("IDAT"));
+  });
+
+  it("坏的 PNG 会报出来，而不是当成没有文字", () => {
+    assert.throws(() => extractPngText(Buffer.from("not a png")), /不是 PNG/);
+    const png = minimalPng([textChunk("Comment", "1210+")]);
+    const typeAt = png.indexOf("tEXt");
+    png[typeAt + 4] ^= 0x01;
+    assert.throws(() => extractPngText(png), /CRC/);
+  });
+
+  it("写在 IEND 后面的文本块也会读到", () => {
+    const png = Buffer.concat([minimalPng([]), textChunk("Comment", "jsjform.com")]);
+    assert.ok(ids(embeddedPlainText(extractPngText(png))).includes("jinshuju"));
+  });
+
+  it("当前 og-cover.png 没有可提取的文本块", () => {
+    const listed = readShareCoverCopy(ROOT);
+    const cover = listed.covers.find((item) => item.file === "images/og-cover.png");
+    assert.ok(cover);
+    // 块只有 IHDR、IDAT、IEND。画面上的标题和口号是光栅，不是文本块。
+    // 这里不上 OCR，也不把目视到的字写进提取结果。
+    assert.deepEqual(cover.chunkTypes, ["IHDR", "IDAT", "IEND"]);
+    assert.deepEqual(cover.texts, []);
+    assert.deepEqual(cover.unrecognizedChunks, []);
+    assert.equal(cover.text, "");
+    assert.deepEqual(cover.hits, []);
+  });
+
+  it("每个公开页的分享封面都把提取文本送进红线", () => {
+    const listed = readShareCoverCopy(ROOT);
+    const pages = listHtmlFiles(ROOT);
+    const covered = new Set(listed.refs.map((ref) => ref.page));
+    assert.deepEqual(listed.unreadable, []);
+    assert.deepEqual(pages.filter((page) => !covered.has(page)), []);
+    assert.ok(listed.files.includes("images/og-cover.png"));
+    assert.ok(listed.refs.every((ref) => ref.file.endsWith(".png") && listed.files.includes(ref.file)));
+    const failures = [];
+    for (const cover of listed.covers) {
+      if (cover.unrecognizedChunks.length) {
+        failures.push(`${cover.file}: 有未读取的块 ${cover.unrecognizedChunks.join(", ")}`);
+      }
+      if (cover.hits.length) {
+        failures.push(`${cover.file}: ${cover.hits.map((hit) => hit.id).join(", ")}`);
+      }
     }
     assert.deepEqual(failures, []);
   });
