@@ -71,6 +71,11 @@
   [data-zoom]{overflow:hidden}
   [data-zoom] img{transition:transform .65s cubic-bezier(.2,.6,.2,1)}
   [data-zoom]:hover img{transform:scale(1.045)}
+  @media(max-width:1100px){
+    .nav-links{gap:12px}
+    .nav-link{font-size:14px}
+    .nav-cta{font-size:14px;padding:9px 16px}
+  }
   @media(max-width:900px){
     .nav-links{display:none}
     .menu-btn{display:block}
@@ -89,6 +94,7 @@
     [data-case-hero]{grid-template-columns:1fr !important}
     [data-team-grid]{grid-template-columns:1fr !important}
     [data-footer-grid]{grid-template-columns:1fr !important}
+    [data-trade-entries]{grid-template-columns:1fr !important}
   }
 </style>
 <script>
@@ -111,6 +117,8 @@ var _hmt = _hmt || [];
     </a>
     <div class="nav-links">
       <a href="products.html" class="nav-link">业务与服务</a>
+      <a href="export-training.html" class="nav-link">外贸培训</a>
+      <a href="trade-matching.html" class="nav-link">贸易对接</a>
       <a href="#moat" class="nav-link">核心优势</a>
       <a href="#cases" class="nav-link">客户案例</a>
       <a href="cases/index.html" class="nav-link">案例</a>
@@ -122,6 +130,8 @@ var _hmt = _hmt || [];
   </nav>
   <div class="mobile-menu" id="mobileMenu">
     <a href="products.html">业务与服务</a>
+    <a href="export-training.html">外贸培训</a>
+    <a href="trade-matching.html">贸易对接</a>
     <a href="#moat">核心优势</a>
     <a href="#cases">客户案例</a>
     <a href="cases/index.html">案例</a>
@@ -237,6 +247,20 @@ var _hmt = _hmt || [];
       <p style="margin-top:8px;color:#57564F;line-height:1.75">为园区与本地企业做海外市场验证、外贸实训和供需对接。</p>
       <a href="products.html#cross-border" class="arrow-link" style="margin-top:12px">查看出海服务<span>→</span></a>
     </aside>
+    <div data-trade-entries data-reveal style="margin-top:18px;display:grid;grid-template-columns:1fr 1fr;gap:18px">
+      <a href="export-training.html" style="display:flex;flex-direction:column;height:100%;padding:28px;background:#fff;border:1px solid rgba(28,27,24,0.12);border-radius:8px">
+        <div style="font-size:13px;color:#1F3A5F;font-weight:600;letter-spacing:0.08em">业务 · 外贸培训</div>
+        <h3 style="margin-top:10px;font-size:20px;font-weight:600;color:#16150F">外贸培训</h3>
+        <p style="margin-top:8px;color:#57564F;line-height:1.75">围绕企业自己的产品，练习出口资料、询盘核验和交付测算。不列课表和费用。</p>
+        <span class="arrow-link" style="margin-top:16px">了解外贸培训<span>→</span></span>
+      </a>
+      <a href="trade-matching.html" style="display:flex;flex-direction:column;height:100%;padding:28px;background:#fff;border:1px solid rgba(28,27,24,0.12);border-radius:8px">
+        <div style="font-size:13px;color:#1F3A5F;font-weight:600;letter-spacing:0.08em">业务 · 贸易对接</div>
+        <h3 style="margin-top:10px;font-size:20px;font-weight:600;color:#16150F">贸易对接</h3>
+        <p style="margin-top:8px;color:#57564F;line-height:1.75">在需求与供货都核验之后，协助把规格、交付和付款责任写清楚。不列合作方。</p>
+        <span class="arrow-link" style="margin-top:16px">了解贸易对接<span>→</span></span>
+      </a>
+    </div>
     <a href="products.html" class="arrow-link" data-reveal style="margin-top:44px;transition-delay:.2s">查看完整业务版图<span>→</span></a>
   </section>
 
@@ -401,6 +425,8 @@ var _hmt = _hmt || [];
             <a href="products.html" class="flink">新媒体矩阵化运营</a>
             <a href="products.html" class="flink">权威与专业内容传播</a>
             <a href="products.html" class="flink">佣金争夺战训赛营</a>
+            <a href="export-training.html" class="flink">外贸培训</a>
+            <a href="trade-matching.html" class="flink">贸易对接</a>
           </div>
         </div>
         <div>
