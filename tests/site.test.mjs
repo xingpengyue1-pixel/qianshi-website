@@ -170,6 +170,16 @@ describe("导航", () => {
     }
   });
 
+  it("展开的移动菜单限制在视口内并可滚动", () => {
+    for (const name of listHtmlFiles()) {
+      const css = [...readPage(name).matchAll(/<style>([\s\S]*?)<\/style>/g)].map((match) => match[1]).join("\n");
+      const rule = css.match(/\.mobile-menu\.open\{([^}]*)\}/);
+      assert.ok(rule, `${name} 缺少 .mobile-menu.open`);
+      assert.match(rule[1], /max-height\s*:\s*calc\(100vh - 72px\)/, `${name} 的菜单没有视口高度上限`);
+      assert.match(rule[1], /overflow-y\s*:\s*auto/, `${name} 的菜单不能滚动`);
+    }
+  });
+
   it("每个页面的页头导航都有案例", () => {
     for (const name of listHtmlFiles()) {
       const expected = name.startsWith("cases/")
