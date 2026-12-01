@@ -41,7 +41,7 @@
   .menu-btn{display:none;background:none;border:none;cursor:pointer;padding:8px}
   .menu-btn span{display:block;width:24px;height:2px;background:#1C1B18;margin:5px 0}
   .mobile-menu{display:none;border-top:1px solid rgba(28,27,24,0.08);background:rgba(245,244,241,0.97);padding:18px 48px 26px;flex-direction:column;gap:6px}
-  .mobile-menu.open{display:flex}
+  .mobile-menu.open{display:flex;max-height:calc(100vh - 72px);max-height:calc(100dvh - 72px);overflow-y:auto;overscroll-behavior:contain}
   .mobile-menu a{font-size:17px;padding:12px 0;border-bottom:1px solid rgba(28,27,24,0.06)}
   .mobile-menu a:last-child{border-bottom:none;padding:14px 0;color:#1F3A5F;font-weight:500}
   html.js [data-reveal]{opacity:0;transform:translateY(24px);transition:opacity .7s cubic-bezier(.2,.6,.2,1),transform .7s cubic-bezier(.2,.6,.2,1)}
@@ -69,6 +69,11 @@
   .related a{color:#1F3A5F;font-weight:500}
   .source{margin-top:28px;padding-top:22px;border-top:1px solid rgba(28,27,24,0.12)}
   .source a{color:#1F3A5F;font-weight:500}
+  @media(max-width:1100px){
+    .nav-links{gap:12px}
+    .nav-link{font-size:14px}
+    .nav-cta{font-size:14px;padding:9px 16px}
+  }
   @media(max-width:900px){
     .nav-links{display:none}
     .menu-btn{display:block}
@@ -97,6 +102,8 @@ var _hmt = _hmt || [];
     </a>
     <div class="nav-links">
       <a href="../products.html" class="nav-link">业务与服务</a>
+      <a href="../export-training.html" class="nav-link">外贸培训</a>
+      <a href="../trade-matching.html" class="nav-link">贸易对接</a>
       <a href="../index.html#moat" class="nav-link">核心优势</a>
       <a href="../index.html#cases" class="nav-link">客户案例</a>
       <a href="../cases/index.html" class="nav-link">案例</a>
@@ -108,6 +115,8 @@ var _hmt = _hmt || [];
   </nav>
   <div class="mobile-menu" id="mobileMenu">
     <a href="../products.html">业务与服务</a>
+    <a href="../export-training.html">外贸培训</a>
+    <a href="../trade-matching.html">贸易对接</a>
     <a href="../index.html#moat">核心优势</a>
     <a href="../index.html#cases">客户案例</a>
     <a href="../cases/index.html">案例</a>

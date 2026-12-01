@@ -2,7 +2,7 @@
 
 潜势科技官网是一个纯静态站点，介绍面向央国企、公共机构与专业服务组织的一体化服务：新媒体运营、内容传播、经营转化、人才培养与组织咨询。
 
-站点有首页、业务、关于、联系，以及「方法论」栏目（一篇目录和四篇文章）。样式和交互脚本都写在各自的 HTML 里，图片是 SVG 和一张分享封面，没有构建步骤，也没有后端。改完页面可以直接预览。
+站点有首页、业务、关于、联系，以及「方法论」栏目（一篇目录和四篇文章）。外贸培训和贸易对接是两张独立的业务介绍页。样式和交互脚本都写在各自的 HTML 里，图片是 SVG 和一张分享封面，没有构建步骤，也没有后端。改完页面可以直接预览。
 
 联系页的咨询由表单服务「金数据」收集。页面按金数据的 iframe 方式嵌入 `https://b6p2zqjy.jsjform.com/f/yt8gjZ`（`embedded=true`，宽度 100%），并提供「在新窗口打开表单」。电话 186 1120 6321 留在页面上，作为备用联系方式。提交后的说明只写会收到并尽快联系，不写具体时限。页脚注明表单由金数据提供。
 
@@ -14,6 +14,8 @@
 ├── products.html           业务与服务
 ├── about.html              关于我们
 ├── contact.html            联系我们
+├── export-training.html    外贸培训
+├── trade-matching.html     贸易对接
 ├── insights/               方法论目录与四篇文章
 ├── images/                 标志、插图，以及 1200×630 的 og-cover.png
 ├── robots.txt              允许抓取，并指向站点地图
@@ -36,7 +38,7 @@
 python3 -m http.server 8080
 ```
 
-浏览器打开 <http://127.0.0.1:8080/>。页面包括 `/`、`/products.html`、`/about.html`、`/contact.html` 和 `/insights/`。
+浏览器打开 <http://127.0.0.1:8080/>。页面包括 `/`、`/products.html`、`/about.html`、`/contact.html`、`/export-training.html`、`/trade-matching.html` 和 `/insights/`。
 
 资源都是相对路径，直接用浏览器打开 `index.html` 也能看。用上面的本地服务更接近实际上线后的路径。
 

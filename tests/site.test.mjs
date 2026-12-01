@@ -170,6 +170,16 @@ describe("导航", () => {
     }
   });
 
+  it("展开的移动菜单限制在视口内并可滚动", () => {
+    for (const name of listHtmlFiles()) {
+      const css = [...readPage(name).matchAll(/<style>([\s\S]*?)<\/style>/g)].map((match) => match[1]).join("\n");
+      const rule = css.match(/\.mobile-menu\.open\{([^}]*)\}/);
+      assert.ok(rule, `${name} 缺少 .mobile-menu.open`);
+      assert.match(rule[1], /max-height\s*:\s*calc\(100vh - 72px\)/, `${name} 的菜单没有视口高度上限`);
+      assert.match(rule[1], /overflow-y\s*:\s*auto/, `${name} 的菜单不能滚动`);
+    }
+  });
+
   it("每个页面的页头导航都有案例", () => {
     for (const name of listHtmlFiles()) {
       const expected = name.startsWith("cases/")
@@ -364,9 +374,107 @@ describe("企业出海服务", () => {
     const project = loadPage(href).querySelector("article");
     assert.match(project.text, /服务进行中/);
     assert.match(project.text, /内蒙古潜势科技有限公司/);
-    assert.doesNotMatch(project.text, /PXZB-|中标金额|已完成验收|订单金额/);
+    assert.match(project.text, /鄂尔多斯高新技术产业开发区投资促进局/);
+    assert.match(project.text, /2026年12月1日/);
+    assert.match(project.text, /东胜区/);
+    assert.match(project.text, /93家企业/);
+    assert.match(project.text, /110名代表/);
+    assert.match(project.text, /213人次/);
+    assert.match(project.text, /赵智兵/);
+    assert.match(project.text, /外贸基础与中国对外经济趋势/);
+    assert.doesNotMatch(project.text, /PXZB-|中标金额|已完成验收|订单金额|200\s*万|超额完成/);
     assert.ok(project.querySelector('a[href="../products.html#cross-border"]'));
     assert.ok(project.querySelector('a[href="../contact.html"]'));
+    assert.ok(project.querySelector('a[href="../export-training.html"]'));
+    assert.ok(project.querySelector('a[href="../trade-matching.html"]'));
+    assert.match(loadPage("cases/index.html").querySelector('a[href="ordos-export-services.html"]').text, /投资促进局/);
+    for (const name of ["export-training.html", "trade-matching.html", "products.html", "index.html"]) {
+      assert.ok(loadPage(name).querySelector('a[href="cases/ordos-export-services.html"]'), `${name} 未链到该案例`);
+    }
+    const sitemap = readFileSync(path.join(ROOT, "sitemap.xml"), "utf8");
+    assert.match(sitemap, /cases\/ordos-export-services\.html<\/loc><lastmod>2026-12-01<\/lastmod>/);
+  });
+});
+
+describe("外贸培训与贸易对接", () => {
+  const offerings = [
+    ["export-training.html", "外贸培训"],
+    ["trade-matching.html", "贸易对接"],
+  ];
+  const banned = /即可保本|零客诉|同步在播|1210|2\s*万|千万级|持牌经营|备案号|保证成交|保证订单|保成交/;
+
+  function prefix(name) {
+    return "../".repeat(name.split("/").length - 1);
+  }
+
+  it("每个页面的页头和移动菜单都能进入两个版块", () => {
+    for (const name of listHtmlFiles()) {
+      const document = loadPage(name);
+      for (const selector of [".nav-links", "#mobileMenu"]) {
+        const links = document.querySelectorAll(`${selector} a`);
+        for (const [file, label] of offerings) {
+          const link = links.find((anchor) => anchor.text.trim() === label);
+          assert.ok(link, `${name} ${selector} 缺少「${label}」`);
+          assert.equal(link.getAttribute("href"), `${prefix(name)}${file}`, `${name} ${selector} 的「${label}」链接不对`);
+          const active = (link.getAttribute("class") || "").split(/\s+/).includes("active");
+          assert.equal(active, selector === ".nav-links" && name === file, `${name} ${selector} 的「${label}」高亮不对`);
+        }
+      }
+    }
+  });
+
+  it("两个版块各自只高亮自己的页头项", () => {
+    for (const [file, label] of offerings) {
+      const active = loadPage(file)
+        .querySelectorAll(".nav-links a.nav-link")
+        .filter((anchor) => (anchor.getAttribute("class") || "").split(/\s+/).includes("active"));
+      assert.equal(active.length, 1, `${file} 应只有一个页头高亮`);
+      assert.equal(active[0].text.trim(), label);
+      assert.equal(active[0].getAttribute("href"), file);
+    }
+  });
+
+  it("首页用同等入口进入两个版块，页脚也能进入", () => {
+    const home = loadPage("index.html");
+    const entries = home.querySelectorAll("[data-trade-entries] > a");
+    assert.equal(entries.length, 2);
+    for (const [index, [file, label]] of offerings.entries()) {
+      assert.equal(entries[index].getAttribute("href"), file);
+      assert.equal(entries[index].querySelector("h3")?.text.trim(), label);
+    }
+    const footerHrefs = home.querySelectorAll("footer a").map((anchor) => anchor.getAttribute("href"));
+    for (const [file] of offerings) {
+      assert.ok(footerHrefs.includes(file), `首页页脚缺少 ${file}`);
+    }
+  });
+
+  it("业务页出海小节和两个版块的页脚互相链到", () => {
+    const service = loadPage("products.html").querySelector("#cross-border");
+    for (const [file, label] of offerings) {
+      const link = service.querySelector(`a[href="${file}"]`);
+      assert.ok(link, `出海小节缺少 ${file}`);
+      assert.match(link.text, new RegExp(label));
+    }
+    const trainingFooter = loadPage("export-training.html").querySelectorAll("footer a").map((anchor) => anchor.getAttribute("href"));
+    const matchingFooter = loadPage("trade-matching.html").querySelectorAll("footer a").map((anchor) => anchor.getAttribute("href"));
+    assert.ok(trainingFooter.includes("trade-matching.html"));
+    assert.ok(trainingFooter.includes("contact.html"));
+    assert.ok(matchingFooter.includes("export-training.html"));
+    assert.ok(matchingFooter.includes("contact.html"));
+  });
+
+  it("两个版块只作业务介绍，不写课表价目、成绩和不可核实口径", () => {
+    for (const [file, label] of offerings) {
+      const page = loadPage(file);
+      assert.equal(page.querySelector("h1").text.trim(), label);
+      const article = page.querySelector("article");
+      assert.match(article.text, /不承诺订单或成交/);
+      assert.doesNotMatch(article.text, banned, `${file} 含不可核实口径`);
+      assert.doesNotMatch(article.text, /\d/, `${file} 的正文里还有数字`);
+      assert.ok(article.querySelector('a[href="contact.html"]'), `${file} 缺少联系入口`);
+    }
+    assert.match(loadPage("export-training.html").querySelector("article").text, /不列课表|不是课表/);
+    assert.match(loadPage("trade-matching.html").querySelector("article").text, /不公布合作方|不列合作方/);
   });
 });
 
