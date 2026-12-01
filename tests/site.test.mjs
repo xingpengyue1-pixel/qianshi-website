@@ -374,9 +374,25 @@ describe("企业出海服务", () => {
     const project = loadPage(href).querySelector("article");
     assert.match(project.text, /服务进行中/);
     assert.match(project.text, /内蒙古潜势科技有限公司/);
-    assert.doesNotMatch(project.text, /PXZB-|中标金额|已完成验收|订单金额/);
+    assert.match(project.text, /鄂尔多斯高新技术产业开发区投资促进局/);
+    assert.match(project.text, /2026年12月1日/);
+    assert.match(project.text, /东胜区/);
+    assert.match(project.text, /93家企业/);
+    assert.match(project.text, /110名代表/);
+    assert.match(project.text, /213人次/);
+    assert.match(project.text, /赵智兵/);
+    assert.match(project.text, /外贸基础与中国对外经济趋势/);
+    assert.doesNotMatch(project.text, /PXZB-|中标金额|已完成验收|订单金额|200\s*万|超额完成/);
     assert.ok(project.querySelector('a[href="../products.html#cross-border"]'));
     assert.ok(project.querySelector('a[href="../contact.html"]'));
+    assert.ok(project.querySelector('a[href="../export-training.html"]'));
+    assert.ok(project.querySelector('a[href="../trade-matching.html"]'));
+    assert.match(loadPage("cases/index.html").querySelector('a[href="ordos-export-services.html"]').text, /投资促进局/);
+    for (const name of ["export-training.html", "trade-matching.html", "products.html", "index.html"]) {
+      assert.ok(loadPage(name).querySelector('a[href="cases/ordos-export-services.html"]'), `${name} 未链到该案例`);
+    }
+    const sitemap = readFileSync(path.join(ROOT, "sitemap.xml"), "utf8");
+    assert.match(sitemap, /cases\/ordos-export-services\.html<\/loc><lastmod>2026-12-01<\/lastmod>/);
   });
 });
 
