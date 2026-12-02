@@ -86,6 +86,13 @@ describe("页面清单", () => {
       assert.ok(files.includes(name), `缺少 ${name}`);
     }
   });
+
+  it("根目录包含外贸培训和贸易对接", () => {
+    const files = listHtmlFiles();
+    for (const name of ["export-training.html", "trade-matching.html"]) {
+      assert.ok(files.includes(name), `缺少 ${name}`);
+    }
+  });
 });
 
 describe("HTML 校验", () => {
@@ -144,7 +151,7 @@ describe("导航", () => {
     }
   });
 
-  for (const name of ["products.html", "about.html", "contact.html"]) {
+  for (const name of ["products.html", "about.html", "contact.html", "export-training.html", "trade-matching.html"]) {
     it(`${name} 导航能回到首页栏目`, () => {
       const document = loadPage(name);
       for (const selector of [".nav-links", "#mobileMenu"]) {
@@ -401,7 +408,25 @@ describe("外贸培训与贸易对接", () => {
     ["export-training.html", "外贸培训"],
     ["trade-matching.html", "贸易对接"],
   ];
-  const banned = /即可保本|零客诉|同步在播|1210|2\s*万|千万级|持牌经营|备案号|保证成交|保证订单|保成交/;
+  const cautious = [
+    "即可保本",
+    "零客诉",
+    "同步在播",
+    "1210",
+    "千万级",
+    "持牌经营",
+    "备案号",
+    "保证成交",
+    "保证订单",
+    "保成交",
+  ];
+
+  function assertCautious(file, text) {
+    for (const phrase of cautious) {
+      assert.equal(text.includes(phrase), false, `${file} 含「${phrase}」`);
+    }
+    assert.doesNotMatch(text, /2\s*万/, `${file} 含「2万」`);
+  }
 
   function prefix(name) {
     return "../".repeat(name.split("/").length - 1);
@@ -469,7 +494,9 @@ describe("外贸培训与贸易对接", () => {
       assert.equal(page.querySelector("h1").text.trim(), label);
       const article = page.querySelector("article");
       assert.match(article.text, /不承诺订单或成交/);
-      assert.doesNotMatch(article.text, banned, `${file} 含不可核实口径`);
+      assertCautious(file, article.text);
+      assertCautious(file, page.querySelector("footer").text);
+      assertCautious(file, page.querySelector("meta[name=description]").getAttribute("content"));
       assert.doesNotMatch(article.text, /\d/, `${file} 的正文里还有数字`);
       assert.ok(article.querySelector('a[href="contact.html"]'), `${file} 缺少联系入口`);
     }
@@ -776,6 +803,10 @@ describe("链接", () => {
       const parsed = new URL(url);
       assert.equal(parsed.protocol, "https:");
       assert.ok(parsed.hostname);
+    }
+    for (const name of ["export-training.html", "trade-matching.html"]) {
+      const sheets = loadPage(name).querySelectorAll("link[rel=stylesheet]").map((link) => link.getAttribute("href"));
+      assert.deepEqual(sheets, [fonts], `${name} 的样式表不在离线外链清单里`);
     }
   });
 
